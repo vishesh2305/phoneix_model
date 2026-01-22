@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Honda E Interior - 3D Viewer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        #canvas-container { width: 100vw; height: 100vh; }
+        #loading {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            color: white;
+        }
+        #loading h1 { font-size: 28px; margin-bottom: 10px; color: #00d4ff; }
+        #loading p.subtitle { color: #888; margin-bottom: 30px; }
+        .progress-bar {
+            width: 320px; height: 4px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00d4ff, #0099ff, #00d4ff);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+            width: 0%;
+            transition: width 0.3s;
+        }
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        #progress-text { margin-top: 15px; font-size: 13px; color: #666; }
+        #controls-info {
+            position: fixed;
+            bottom: 20px; left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(10px);
+            padding: 15px 20px;
+            border-radius: 12px;
+            color: white;
+            font-size: 12px;
+            z-index: 100;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        #controls-info h3 { color: #00d4ff; margin-bottom: 10px; font-size: 13px; }
+        #controls-info p { margin: 5px 0; color: #aaa; }
+        #title {
+            position: fixed;
+            top: 20px; left: 20px;
+            color: white;
+            z-index: 100;
+        }
+        #title h1 { font-size: 24px; color: #fff; font-weight: 600; }
+        #title p { color: #666; font-size: 12px; margin-top: 4px; }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        <h1>Honda E Interior</h1>
+        <p class="subtitle">High Quality 3D Viewer</p>
+        <div class="progress-bar">
+            <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <p id="progress-text">Initializing...</p>
+    </div>
+
+    <div id="title">
+        <h1>Honda E Interior</h1>
+        <p>Interactive 3D Model</p>
+    </div>
+
+    <div id="controls-info">
+        <h3>Controls</h3>
+        <p>🖱️ Left Drag: Rotate</p>
+        <p>🖱️ Right Drag: Pan</p>
+        <p>🖱️ Scroll: Zoom</p>
+        <p>📱 Touch: Pinch & Drag</p>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+
+        // All available textures
+        const availableTextures = [
+            '1_walnut_wood_fine_medium_NORM.jpeg',
+            '1_walnut_wood_fine_medium_SPEC.jpeg',
+            '1_walnut_wood_fine_medium_texture.jpeg',
+            '67648678-reacción-de-difusión-patrón-trans.png',
+            'BumpPedales.png',
+            'CarpetBlackExport_(Personalizado).png',
+            'FabricCarpetPatchy001_GLOSS_4K_(Personaliz.jpeg',
+            'FabricCarpetPatchy001_NRM_4K_(Personalizad.jpeg',
+            'GrayCloth_(Personalizado).png',
+            'Honda_E_ButtonsMesh_Buttons-Detail(text)_B.png',
+            'Honda_E_ButtonsMesh_Buttons-Detail(text)_E.png',
+            'Honda_E_ButtonsMesh_Buttons-Detail(text)_N.png',
+            'Honda_E_ButtonsMesh_Buttons-Detail(text)_R.png',
+            'Honda_E_Pneumatico_Pneumatic_BaseColor.png',
+            'Honda_E_Pneumatico_Pneumatic_Normal.png',
+            'Honda_E_Pneumatico_Pneumatic_Roughness.png',
+            'HondaEVolante_SteeringWheel_BaseColor.png',
+            'HondaEVolante_SteeringWheel_Normal.png',
+            'HondaEVolante_SteeringWheel_Roughness.png',
+            'MatriculaHonda_(Personalizado).png',
+            'NormalRejillas.png',
+            'OpacityRejillas.png',
+            'orange_fabric_06_glossiness_(Personalizado.png',
+            'orange_fabric_06_normal_(Personalizado).png',
+            'PlasticNormal.png',
+            'PlasticRough25_(Personalizado).png',
+            'PlasticRough45_(Personalizado).png',
+            'ReflectorBump_normal.PNGf29be508-d11f-49f2.png',
+            'ReflectorsIntermitentesNormal.png',
+            'ReflectorsNormal.png',
+            'ScreenTextures.png',
+            'SeatBeltBump_(Personalizado).png',
+            'SeatBeltCol_(Personalizado).png',
+            'SeatClothWhite_(Personalizado).png',
+            'SombraEdited.png',
+            'white_fabric_Roof_diffuse_(Personalizado).png',
+            'white_fabric_Roof_glossiness_(Personalizad.png',
+            'white_fabric_Roof_normal_(Personalizado).png',
+            'Xlay3d.png'
+        ];
+
+        // Scene setup
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+
+        // Camera
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.01, 100);
+        camera.position.set(1.5, 1, 1.5);
+
+        // High quality renderer
+        const renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            powerPreference: "high-performance"
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.0;
+        renderer.physicallyCorrectLights = true;
+        container.appendChild(renderer.domElement);
+
+        // Controls
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.minDistance = 0.3;
+        controls.maxDistance = 5;
+        controls.target.set(0, 0.3, 0);
+        controls.maxPolarAngle = Math.PI * 0.9;
+
+        // Create studio lighting environment
+        function createStudioLighting() {
+            // Ambient for base illumination
+            const ambient = new THREE.AmbientLight(0xffffff, 0.3);
+            scene.add(ambient);
+
+            // Key light (main)
+            const keyLight = new THREE.DirectionalLight(0xffffff, 2);
+            keyLight.position.set(3, 5, 3);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.width = 2048;
+            keyLight.shadow.mapSize.height = 2048;
+            keyLight.shadow.camera.near = 0.1;
+            keyLight.shadow.camera.far = 20;
+            keyLight.shadow.camera.left = -3;
+            keyLight.shadow.camera.right = 3;
+            keyLight.shadow.camera.top = 3;
+            keyLight.shadow.camera.bottom = -3;
+            keyLight.shadow.bias = -0.0001;
+            scene.add(keyLight);
+
+            // Fill light
+            const fillLight = new THREE.DirectionalLight(0x88aaff, 0.8);
+            fillLight.position.set(-3, 3, -2);
+            scene.add(fillLight);
+
+            // Rim light
+            const rimLight = new THREE.DirectionalLight(0xffffee, 0.6);
+            rimLight.position.set(0, 2, -4);
+            scene.add(rimLight);
+
+            // Interior lights for dashboard
+            const dashLight = new THREE.PointLight(0x00ccff, 1, 2);
+            dashLight.position.set(0, 0.5, 0.3);
+            scene.add(dashLight);
+
+            // Soft overhead
+            const overheadLight = new THREE.PointLight(0xffffff, 0.5, 4);
+            overheadLight.position.set(0, 1.5, 0);
+            scene.add(overheadLight);
+
+            // Hemisphere light for natural feel
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
+            scene.add(hemiLight);
+        }
+
+        createStudioLighting();
+
+        // Create environment gradient
+        const envScene = new THREE.Scene();
+        const gradientCanvas = document.createElement('canvas');
+        gradientCanvas.width = 2;
+        gradientCanvas.height = 512;
+        const ctx = gradientCanvas.getContext('2d');
+        const gradient = ctx.createLinearGradient(0, 0, 0, 512);
+        gradient.addColorStop(0, '#1a1a2e');
+        gradient.addColorStop(0.5, '#16213e');
+        gradient.addColorStop(1, '#0f0f1a');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 2, 512);
+
+        const bgTexture = new THREE.CanvasTexture(gradientCanvas);
+        bgTexture.mapping = THREE.EquirectangularReflectionMapping;
+        scene.background = bgTexture;
+        scene.environment = bgTexture;
+
+        // Ground with reflection
+        const groundGeometry = new THREE.PlaneGeometry(20, 20);
+        const groundMaterial = new THREE.MeshStandardMaterial({
+            color: 0x111118,
+            roughness: 0.3,
+            metalness: 0.8,
+        });
+        const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.01;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Loading elements
+        const progressFill = document.getElementById('progress-fill');
+        const progressText = document.getElementById('progress-text');
+        const loadingDiv = document.getElementById('loading');
+
+        // Preload all textures
+        const textureLoader = new THREE.TextureLoader();
+        const loadedTextures = {};
+
+        async function preloadTextures() {
+            progressText.textContent = 'Loading textures...';
+            let loaded = 0;
+
+            for (const texName of availableTextures) {
+                try {
+                    const texture = await new Promise((resolve, reject) => {
+                        textureLoader.load(
+                            `textures/${texName}`,
+                            (tex) => {
+                                tex.colorSpace = THREE.SRGBColorSpace;
+                                tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+                                tex.generateMipmaps = true;
+                                tex.minFilter = THREE.LinearMipmapLinearFilter;
+                                tex.magFilter = THREE.LinearFilter;
+                                resolve(tex);
+                            },
+                            undefined,
+                            () => resolve(null)
+                        );
+                    });
+                    if (texture) {
+                        loadedTextures[texName] = texture;
+                        // Also store with simplified names for matching
+                        const simpleName = texName.toLowerCase().replace(/[_\-\(\)]/g, '');
+                        loadedTextures[simpleName] = texture;
+                    }
+                } catch (e) {}
+
+                loaded++;
+                const percent = (loaded / availableTextures.length) * 30;
+                progressFill.style.width = percent + '%';
+            }
+        }
+
+        // Find best matching texture for a material
+        function findTexture(materialName, type) {
+            const name = materialName.toLowerCase();
+
+            // Screen textures
+            if (name.includes('screen') || name.includes('display') || name.includes('pantalla')) {
+                return loadedTextures['ScreenTextures.png'];
+            }
+
+            // Steering wheel
+            if (name.includes('volante') || name.includes('steering') || name.includes('wheel')) {
+                if (type === 'normal') return loadedTextures['HondaEVolante_SteeringWheel_Normal.png'];
+                if (type === 'roughness') return loadedTextures['HondaEVolante_SteeringWheel_Roughness.png'];
+                return loadedTextures['HondaEVolante_SteeringWheel_BaseColor.png'];
+            }
+
+            // Buttons
+            if (name.includes('button') || name.includes('boton')) {
+                if (type === 'normal') return loadedTextures['Honda_E_ButtonsMesh_Buttons-Detail(text)_N.png'];
+                if (type === 'roughness') return loadedTextures['Honda_E_ButtonsMesh_Buttons-Detail(text)_R.png'];
+                if (type === 'emissive') return loadedTextures['Honda_E_ButtonsMesh_Buttons-Detail(text)_E.png'];
+                return loadedTextures['Honda_E_ButtonsMesh_Buttons-Detail(text)_B.png'];
+            }
+
+            // Tires
+            if (name.includes('tire') || name.includes('pneum') || name.includes('wheel') || name.includes('rueda')) {
+                if (type === 'normal') return loadedTextures['Honda_E_Pneumatico_Pneumatic_Normal.png'];
+                if (type === 'roughness') return loadedTextures['Honda_E_Pneumatico_Pneumatic_Roughness.png'];
+                return loadedTextures['Honda_E_Pneumatico_Pneumatic_BaseColor.png'];
+            }
+
+            // Wood
+            if (name.includes('wood') || name.includes('walnut') || name.includes('madera')) {
+                if (type === 'normal') return loadedTextures['1_walnut_wood_fine_medium_NORM.jpeg'];
+                if (type === 'roughness') return loadedTextures['1_walnut_wood_fine_medium_SPEC.jpeg'];
+                return loadedTextures['1_walnut_wood_fine_medium_texture.jpeg'];
+            }
+
+            // Fabric/Cloth/Seat
+            if (name.includes('seat') || name.includes('asiento') || name.includes('cloth') || name.includes('fabric') || name.includes('tela')) {
+                if (name.includes('white') || name.includes('blanco')) {
+                    return loadedTextures['SeatClothWhite_(Personalizado).png'];
+                }
+                if (name.includes('gray') || name.includes('grey') || name.includes('gris')) {
+                    return loadedTextures['GrayCloth_(Personalizado).png'];
+                }
+                if (name.includes('orange') || name.includes('naranja')) {
+                    if (type === 'normal') return loadedTextures['orange_fabric_06_normal_(Personalizado).png'];
+                    return loadedTextures['orange_fabric_06_glossiness_(Personalizado.png'];
+                }
+                return loadedTextures['SeatClothWhite_(Personalizado).png'];
+            }
+
+            // Roof
+            if (name.includes('roof') || name.includes('techo') || name.includes('ceiling')) {
+                if (type === 'normal') return loadedTextures['white_fabric_Roof_normal_(Personalizado).png'];
+                return loadedTextures['white_fabric_Roof_diffuse_(Personalizado).png'];
+            }
+
+            // Carpet
+            if (name.includes('carpet') || name.includes('floor') || name.includes('alfombra') || name.includes('suelo')) {
+                if (type === 'normal') return loadedTextures['FabricCarpetPatchy001_NRM_4K_(Personalizad.jpeg'];
+                return loadedTextures['CarpetBlackExport_(Personalizado).png'];
+            }
+
+            // Plastic
+            if (name.includes('plastic') || name.includes('plastico')) {
+                if (type === 'normal') return loadedTextures['PlasticNormal.png'];
+                return loadedTextures['PlasticRough25_(Personalizado).png'];
+            }
+
+            // Seatbelt
+            if (name.includes('belt') || name.includes('cintur')) {
+                if (type === 'normal') return loadedTextures['SeatBeltBump_(Personalizado).png'];
+                return loadedTextures['SeatBeltCol_(Personalizado).png'];
+            }
+
+            // License plate
+            if (name.includes('license') || name.includes('plate') || name.includes('matricula')) {
+                return loadedTextures['MatriculaHonda_(Personalizado).png'];
+            }
+
+            // Reflectors
+            if (name.includes('reflect') || name.includes('mirror') || name.includes('espejo')) {
+                if (type === 'normal') return loadedTextures['ReflectorsNormal.png'];
+            }
+
+            // Grilles
+            if (name.includes('grill') || name.includes('rejilla') || name.includes('vent')) {
+                if (type === 'normal') return loadedTextures['NormalRejillas.png'];
+                if (type === 'opacity') return loadedTextures['OpacityRejillas.png'];
+            }
+
+            return null;
+        }
+
+        // Load FBX model
+        const fbxLoader = new FBXLoader();
+
+        async function loadModel() {
+            await preloadTextures();
+
+            progressText.textContent = 'Loading 3D model...';
+
+            fbxLoader.load(
+                'source/Honda E Export.fbx',
+                (fbx) => {
+                    progressText.textContent = 'Processing materials...';
+                    progressFill.style.width = '60%';
+
+                    // Scale
+                    fbx.scale.setScalar(0.01);
+
+                    // Center
+                    const box = new THREE.Box3().setFromObject(fbx);
+                    const center = box.getCenter(new THREE.Vector3());
+                    fbx.position.sub(center);
+
+                    // Lift slightly above ground
+                    const size = box.getSize(new THREE.Vector3());
+                    fbx.position.y = (size.y * 0.01) / 2;
+
+                    let processedMats = 0;
+                    const allMaterials = [];
+
+                    // Collect all materials
+                    fbx.traverse((child) => {
+                        if (child.isMesh) {
+                            child.castShadow = true;
+                            child.receiveShadow = true;
+
+                            const mats = Array.isArray(child.material) ? child.material : [child.material];
+                            mats.forEach(m => {
+                                if (m && !allMaterials.includes(m)) allMaterials.push(m);
+                            });
+                        }
+                    });
+
+                    // Process each material
+                    allMaterials.forEach((mat, i) => {
+                        mat.side = THREE.DoubleSide;
+
+                        const matName = mat.name || '';
+
+                        // Try to find and apply textures
+                        const diffuse = findTexture(matName, 'diffuse');
+                        const normal = findTexture(matName, 'normal');
+                        const roughness = findTexture(matName, 'roughness');
+                        const emissive = findTexture(matName, 'emissive');
+
+                        if (diffuse) {
+                            mat.map = diffuse;
+                        }
+
+                        if (normal) {
+                            const normalTex = normal.clone();
+                            normalTex.colorSpace = THREE.NoColorSpace;
+                            mat.normalMap = normalTex;
+                            mat.normalScale = new THREE.Vector2(1, 1);
+                        }
+
+                        if (roughness) {
+                            const roughTex = roughness.clone();
+                            roughTex.colorSpace = THREE.NoColorSpace;
+                            mat.roughnessMap = roughTex;
+                        }
+
+                        if (emissive) {
+                            mat.emissiveMap = emissive;
+                            mat.emissive = new THREE.Color(0xffffff);
+                            mat.emissiveIntensity = 0.5;
+                        }
+
+                        // Screen special handling - make it glow
+                        if (matName.toLowerCase().includes('screen') || matName.toLowerCase().includes('display')) {
+                            const screenTex = loadedTextures['ScreenTextures.png'];
+                            if (screenTex) {
+                                mat.map = screenTex;
+                                mat.emissiveMap = screenTex;
+                                mat.emissive = new THREE.Color(0xffffff);
+                                mat.emissiveIntensity = 1.0;
+                            }
+                        }
+
+                        // Improve material quality
+                        if (!mat.roughnessMap) {
+                            mat.roughness = 0.5;
+                        }
+                        mat.metalness = mat.metalness || 0;
+                        mat.envMapIntensity = 1;
+                        mat.needsUpdate = true;
+
+                        processedMats++;
+                        const percent = 60 + (processedMats / allMaterials.length) * 35;
+                        progressFill.style.width = percent + '%';
+                    });
+
+                    scene.add(fbx);
+
+                    // Adjust camera
+                    const maxDim = Math.max(size.x, size.y, size.z) * 0.01;
+                    camera.position.set(maxDim * 1.2, maxDim * 0.6, maxDim * 1.2);
+                    controls.target.set(0, maxDim * 0.25, 0);
+                    controls.update();
+
+                    // Done
+                    progressFill.style.width = '100%';
+                    progressText.textContent = 'Complete!';
+
+                    setTimeout(() => {
+                        loadingDiv.style.opacity = '0';
+                        loadingDiv.style.transition = 'opacity 0.5s ease-out';
+                        setTimeout(() => loadingDiv.style.display = 'none', 500);
+                    }, 300);
+                },
+                (progress) => {
+                    if (progress.total > 0) {
+                        const percent = 30 + (progress.loaded / progress.total) * 30;
+                        progressFill.style.width = percent + '%';
+                        progressText.textContent = `Loading model: ${Math.round((progress.loaded / progress.total) * 100)}%`;
+                    }
+                },
+                (error) => {
+                    console.error('Error:', error);
+                    progressText.textContent = 'Error loading model';
+                    progressText.style.color = '#ff6666';
+                }
+            );
+        }
+
+        loadModel();
+
+        // Resize handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
